@@ -35,13 +35,14 @@ public class EventCache {
     }
 
     /**
-     * Creates an event cache with its own time source, so tests can control when events expire.
+     * Creates an event cache with its own time source, so tests can control when events expire. Production
+     * code should use {@link #EventCache(Duration)}.
      *
      * @param timeout  how long each event is held after it is put
      * @param nanoTime the current time in nanoseconds, with the same meaning as {@link System#nanoTime()}
      * @throws IllegalArgumentException if {@code timeout} is zero or negative
      */
-    EventCache(@NonNull Duration timeout, @NonNull LongSupplier nanoTime) {
+    public EventCache(@NonNull Duration timeout, @NonNull LongSupplier nanoTime) {
         if (timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("timeout must be positive: " + timeout);
         }
@@ -77,9 +78,10 @@ public class EventCache {
      * Events are matched with {@link Object#equals}.
      *
      * @param event the event to remove
+     * @return {@code true} if the cache held the event
      */
-    public void remove(@NonNull Event event) {
-        entries.removeIf(entry -> entry.event().equals(event));
+    public boolean remove(@NonNull Event event) {
+        return entries.removeIf(entry -> entry.event().equals(event));
     }
 
     /**

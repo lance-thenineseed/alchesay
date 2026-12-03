@@ -10,9 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.entry;
+import static org.assertj.core.api.Assertions.*;
 import static org.assertj.core.api.Fail.fail;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
@@ -293,5 +291,16 @@ class ValueReferenceTest {
         assertThatThrownBy(map::clear).isInstanceOf(UnsupportedOperationException.class);
         List<?> nestedList = (List<?>) map.get("list");
         assertThatThrownBy(nestedList::clear).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void unusualJsonNodeValue() {
+        Map<String, Object> map = new HashMap<>();
+        map.put("binaryValue", new byte[] { 1, 2, 3 });
+        JsonNode rootNode = objectMapper.convertValue(map, JsonNode.class);
+        assertThat(rootNode.get("binaryValue").isBinary()).isTrue();
+        assertThat(new ValueReference("binary", "/binaryValue").capture(rootNode).value())
+                .isNotNull();
+
     }
 }

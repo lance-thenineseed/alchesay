@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class EventCacheTest {
 
@@ -54,5 +55,13 @@ class EventCacheTest {
         assertThat(eventCache.getAll()).containsExactly(fooEvent);
         now.incrementAndGet();
         assertThat(eventCache.getAll()).isEmpty();
+    }
+
+    @Test
+    public void testBadParameter() {
+        assertThatThrownBy(() -> new EventCache(Duration.ofMinutes(5).negated()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new EventCache(Duration.ofMinutes(0)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -3,18 +3,19 @@ package com.nineseed.alchesay.tracker.workflow;
 import com.nineseed.alchesay.tracker.MultiThreadHelper;
 import com.nineseed.alchesay.tracker.MultiThreadHelper.NamedRunnable;
 import com.nineseed.alchesay.tracker.event.CapturedValue;
+import com.nineseed.alchesay.tracker.event.Event;
+import com.nineseed.alchesay.tracker.event.EventCache;
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Iterator;
-import java.util.List;
+import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,14 +24,28 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ContextTest {
 
     public static final int NUM_VALUES = 1000;
+    private Event event1;
+    private Event event2;
+    private Event event3;
+    private Event event4;
+    private Event event5;
+    private EventCache eventCache;
 
     @BeforeEach
     void setUp() {
+        ObjectMapper mapper = new ObjectMapper();
+        eventCache = new EventCache(Duration.ofMillis(200));
+
+        event1 = new Event(mapper.convertValue(Map.of("eventName", "order.created"), JsonNode.class));
+        event2 = new Event(mapper.convertValue(Map.of("eventName", "order.payment.initiated"), JsonNode.class));
+        event3 = new Event(mapper.convertValue(Map.of("eventName", "order.payment.completed"), JsonNode.class));
+        event4 = new Event(mapper.convertValue(Map.of("eventName", "order.inventory.reserved"), JsonNode.class));
+        event5 = new Event(mapper.convertValue(Map.of("eventName", "order.completed"), JsonNode.class));
     }
 
     @Test
     void context() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue value1 = new CapturedValue("id", "87654");
         context.putValue(value1);
         CapturedValue value2 = new CapturedValue("status", "in-process");
@@ -46,7 +61,7 @@ class ContextTest {
 
     @Test
     void testOrder() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue value1 = new CapturedValue("z", "87654");
         CapturedValue value2 = new CapturedValue("m", 467.03);
         CapturedValue value3 = new CapturedValue("b", true);
@@ -57,7 +72,7 @@ class ContextTest {
 
     @Test
     void testOrderIgnoresCase() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue lowerB = new CapturedValue("b", 1);
         CapturedValue upperA = new CapturedValue("A", 2);
         CapturedValue upperC = new CapturedValue("C", 3);
@@ -68,7 +83,7 @@ class ContextTest {
 
     @Test
     void testNamesDifferingOnlyInCaseAreDistinct() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue lower = new CapturedValue("status", "lower");
         CapturedValue upper = new CapturedValue("Status", "upper");
 
@@ -81,14 +96,14 @@ class ContextTest {
 
     @Test
     void testEmptyContext() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         assertThat(context.getValues()).isEmpty();
         assertThat(context.find("x").value()).isEqualTo(CapturedValue.MISSING_VALUE);
     }
 
     @Test
     void testFindMissingKeepsNameAndDoesNotAdd() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue id = new CapturedValue("id", 42);
         context.putValue(id);
 
@@ -100,7 +115,7 @@ class ContextTest {
 
     @Test
     void testNullArguments() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         assertThatThrownBy(() -> context.putValue(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> context.putAll(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> context.find(null)).isInstanceOf(NullPointerException.class);
@@ -108,7 +123,7 @@ class ContextTest {
 
     @Test
     void testPutAllWithNullElementAddsNothing() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue a = new CapturedValue("a", 1);
         CapturedValue b = new CapturedValue("b", 2);
 
@@ -119,7 +134,7 @@ class ContextTest {
 
     @Test
     void testGetValuesIsUnmodifiable() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue id = new CapturedValue("id", 42);
         context.putValue(id);
         Collection<CapturedValue> values = context.getValues();
@@ -136,7 +151,7 @@ class ContextTest {
 
     @Test
     void testGetValuesIsLiveView() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         Collection<CapturedValue> values = context.getValues();
         CapturedValue id = new CapturedValue("id", 42);
 
@@ -146,7 +161,7 @@ class ContextTest {
 
     @Test
     void testPutAllEmptyCollection() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue id = new CapturedValue("id", 42);
         context.putValue(id);
 
@@ -156,7 +171,7 @@ class ContextTest {
 
     @Test
     void testPutAllReplacesExistingValue() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         context.putValue(new CapturedValue("status", "in-process"));
         CapturedValue completed = new CapturedValue("status", "completed");
         CapturedValue id = new CapturedValue("id", 42);
@@ -167,7 +182,7 @@ class ContextTest {
 
     @Test
     void testPutAllDuplicateNamesLastWins() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue first = new CapturedValue("status", "first");
         CapturedValue last = new CapturedValue("status", "last");
 
@@ -177,7 +192,7 @@ class ContextTest {
 
     @Test
     void testNullValueIsStored() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue nullValue = new CapturedValue("status", CapturedValue.NULL_VALUE);
 
         context.putValue(nullValue);
@@ -187,7 +202,7 @@ class ContextTest {
 
     @Test
     void testMissingValueIsRejected() {
-        Context context = new Context();
+        Context context = new Context(eventCache);
         CapturedValue id = new CapturedValue("id", 42);
         CapturedValue missing = new CapturedValue("status", CapturedValue.MISSING_VALUE);
 
@@ -199,7 +214,7 @@ class ContextTest {
 
     @Test
     void testMultipleThreads() throws InterruptedException {
-        Context context = new Context();
+        Context context = new Context(eventCache);
 
         AtomicInteger puts = new AtomicInteger(0);
         context.putValue(new CapturedValue(valueName(0), puts.getAndIncrement()));
@@ -236,6 +251,34 @@ class ContextTest {
         assertThat(context.getValues()).extracting(CapturedValue::name).containsExactlyElementsOf(expectedNames);
     }
 
+    @Test
+    public void testEventCache() throws InterruptedException {
+        Context context = new Context(eventCache);
+        eventCache.put(event1);
+        eventCache.put(event2);
+        assertThat(context.getEventCache().getAll()).containsExactly(event1, event2);
+    }
+
+    @Test
+    public void testCacheTimeout() {
+        AtomicLong now = new AtomicLong();
+        eventCache = new EventCache(Duration.ofMillis(99), now::get);
+        Context context = new Context(eventCache);
+        eventCache.put(event1);
+        eventCache.put(event2);
+        assertThat(context.getEventCache().getAll()).containsExactly(event1, event2);
+        now.addAndGet(Duration.ofMillis(100).toNanos());
+        assertThat(context.getEventCache().getAll()).isEmpty();
+    }
+
+    @Test
+    public void testExternalEventCache() {
+        EventCache eventCache = new EventCache(Duration.ofMillis(100));
+        eventCache.put(event1);
+        eventCache.put(event2);
+        assertThat(eventCache.getAll()).containsExactly(event1, event2);
+    }
+
     private String valueName(int i) {
         return String.format("id-%04d", i);
     }
@@ -251,6 +294,8 @@ class ContextTest {
     }
 
     private int randomNewValue(Context context) {
-        return -ThreadLocalRandom.current().nextInt(context.getValues().size() - 1);
+        int bound = context.getValues().size() - 1;
+        bound = bound <= 0 ? 1 : bound;
+        return -ThreadLocalRandom.current().nextInt(bound);
     }
 }

@@ -2,6 +2,7 @@ package com.nineseed.alchesay.tracker.rules;
 
 import com.nineseed.alchesay.tracker.MultiThreadHelper;
 import com.nineseed.alchesay.tracker.MultiThreadHelper.NamedRunnable;
+import com.nineseed.alchesay.tracker.event.EventCache;
 import com.nineseed.alchesay.tracker.event.ValueComparison;
 import com.nineseed.alchesay.tracker.event.ValueReference;
 import com.nineseed.alchesay.tracker.workflow.Context;
@@ -28,6 +29,7 @@ class RuleTests {
     private ValueReference orderIdRef;
     private Context context;
     private ValueReference eventRef;
+    private EventCache eventCache;
 
     @BeforeEach
     void setUp() throws FileNotFoundException {
@@ -41,7 +43,8 @@ class RuleTests {
         statusRef = new ValueReference("status", "/payload/status");
         orderIdRef = new ValueReference("orderId", "/payload/order_id");
         eventRef = new ValueReference("event", "/payload/event");
-        context = new Context();
+        eventCache = new EventCache(Duration.ofMillis(200));
+        context = new Context(eventCache);
         context.putValue(orderIdRef.capture(order1));
     }
 

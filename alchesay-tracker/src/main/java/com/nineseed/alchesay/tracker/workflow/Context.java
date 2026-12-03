@@ -1,6 +1,8 @@
 package com.nineseed.alchesay.tracker.workflow;
 
 import com.nineseed.alchesay.tracker.event.CapturedValue;
+import com.nineseed.alchesay.tracker.event.EventCache;
+import lombok.Getter;
 import lombok.NonNull;
 
 import java.util.*;
@@ -13,6 +15,9 @@ import java.util.concurrent.ConcurrentSkipListMap;
  * by {@link String#compareTo}. Lookups match names exactly. Putting a value whose name is already present
  * replaces the earlier value. Values holding {@link CapturedValue#MISSING_VALUE} are rejected.
  * <p>
+ * A context also refers to the {@link EventCache} that recent events are held in. The cache is normally the
+ * single application-wide instance, so it holds every workflow's events.
+ * <p>
  * This class is thread-safe.
  */
 public class Context {
@@ -20,6 +25,18 @@ public class Context {
             String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder());
 
     private final Map<String, CapturedValue> values = new ConcurrentSkipListMap<>(NAME_ORDER);
+    @Getter
+    private final EventCache eventCache;
+
+    /**
+     * Creates a context that caches events in {@code eventCache}. The cache may be shared with other contexts
+     * or code, which then see and affect the same cached events.
+     *
+     * @param eventCache the cache to hold this context's events
+     */
+    public Context(@NonNull EventCache eventCache) {
+        this.eventCache = eventCache;
+    }
 
     /**
      * Adds a captured value, replacing any existing value with the same name.
