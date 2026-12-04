@@ -5,7 +5,9 @@ import com.nineseed.alchesay.tracker.event.Event;
 import com.nineseed.alchesay.tracker.event.EventCache;
 import com.nineseed.alchesay.tracker.event.EventRegistrar;
 import com.nineseed.alchesay.tracker.serialization.WorkflowDefinitions;
+import com.nineseed.alchesay.tracker.workflow.step.BasicStep;
 import com.nineseed.alchesay.tracker.workflow.step.Step;
+import com.nineseed.alchesay.tracker.workflow.step.StepState;
 import lombok.AllArgsConstructor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,11 +20,11 @@ import java.time.Duration;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class WorkflowTest {
 
     private WorkflowDefinitions definitions;
-    private EventCache eventCache;
     private EventRegistrar eventRegistrar;
     private ObjectMapper mapper;
 
@@ -32,7 +34,7 @@ class WorkflowTest {
         try (InputStream in = WorkflowTest.class.getClassLoader().getResourceAsStream("WorkflowTest.json")) {
             definitions = mapper.readValue(in, WorkflowDefinitions.class);
         }
-        eventCache = new EventCache(Duration.ofMillis(250));
+        EventCache eventCache = new EventCache(Duration.ofMillis(250));
         eventRegistrar = new EventRegistrar(eventCache);
 
     }
@@ -126,6 +128,48 @@ class WorkflowTest {
         assertThat(valueMap.get("shippingDate").value()).isEqualTo(shippingDate);
         assertThat(valueMap.get("arrivalDateEstimate").value()).isEqualTo(arrivalDateEstimate);
         assertThat(valueMap.get("arrivalDateActual").value()).isEqualTo(arrivalDateActual);
+    }
+
+    @Test
+    public void emptySteps() {
+        Workflow workflow = new Workflow("workflow1", List.of(), eventRegistrar);
+        workflow.start();
+        assertThat(workflow.getState()).isEqualTo(WorkflowState.COMPLETED);
+    }
+
+    @Test
+    public void cantCallStartTwice() {
+        Workflow workflow = definitions.toWorkflow("customer_order", eventRegistrar);
+        workflow.start();
+        assertThatThrownBy(workflow::start).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    public void failedStepMakesWorkflowFail() {
+        Workflow workflow = new Workflow("workflow1", List.of(
+                new BasicStep("joe") {
+                    @Override
+                    public void execute(Context context) {
+                        setState(StepState.FAILED);
+                    }
+                }
+        ), eventRegistrar);
+        workflow.start();
+        assertThat(workflow.getState()).isEqualTo(WorkflowState.FAILED);
+    }
+
+    @Test
+    public void inProgressStepMakesWorkflowInProgress() {
+        Workflow workflow = new Workflow("workflow1", List.of(
+                new BasicStep("mary") {
+                    @Override
+                    public void execute(Context context) {
+                        setState(StepState.IN_PROGRESS);
+                    }
+                }
+        ), eventRegistrar);
+        workflow.start();
+        assertThat(workflow.getState()).isEqualTo(WorkflowState.IN_PROGRESS);
     }
 
     @AllArgsConstructor
