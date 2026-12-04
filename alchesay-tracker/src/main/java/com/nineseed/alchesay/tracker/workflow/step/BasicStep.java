@@ -26,24 +26,34 @@ import static com.nineseed.alchesay.tracker.workflow.step.StepState.*;
 public abstract class BasicStep implements Step {
     private final List<ValueReference> valueReferences = new CopyOnWriteArrayList<>();
     private final Map<String, CapturedValue> capturedValues = new ConcurrentHashMap<>();
-    private final StepListener stepListener;
+    /** The listener given at construction first, then those added with {@link #addStepListener}, in order. */
+    private final List<StepListener> stepListeners = new CopyOnWriteArrayList<>();
+    @Getter
+    private final String name;
 
     @Getter
     private volatile StepState state = READY;
 
+    /**
+     * Changes the state, calling every listener's {@link StepListener#preStateChange} before the change and
+     * {@link StepListener#postStateChange} after it.
+     */
     protected void setState(StepState state) {
-        stepListener.preStateChange(this, state, this.state);
         StepState oldState = this.state;
+        // Snapshot, so a listener added during this change gets neither call
+        List<StepListener> listeners = List.copyOf(stepListeners);
+        listeners.forEach(listener -> listener.preStateChange(this, state, oldState));
         this.state = state;
-        stepListener.postStateChange(this, this.state, oldState);
+        listeners.forEach(listener -> listener.postStateChange(this, state, oldState));
     }
 
-    public BasicStep() {
-        this(new StepListener() { });
+    public BasicStep(String name) {
+        this(name, new StepListener() { });
     }
 
-    protected BasicStep(@NonNull StepListener stepListener) {
-        this.stepListener = stepListener;
+    public BasicStep(@NonNull String name, @NonNull StepListener stepListener) {
+        this.stepListeners.add(stepListener);
+        this.name = name;
     }
 
     /**
@@ -62,6 +72,17 @@ public abstract class BasicStep implements Step {
     @Override
     public void addValueReference(@NonNull ValueReference valueReference) {
         valueReferences.add(valueReference);
+    }
+
+    /**
+     * Adds a listener to be notified of state changes, after any listeners already added. A listener added during
+     * a state change is notified from the next change on.
+     *
+     * @param stepListener the listener to add
+     */
+    @Override
+    public void addStepListener(@NonNull StepListener stepListener) {
+        stepListeners.add(stepListener);
     }
 
     /**

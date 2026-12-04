@@ -1,5 +1,4 @@
 // Shared settings for every Alchesay module.
-import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
     id 'java'
@@ -25,7 +24,8 @@ ext['jackson-bom.version'] = '3.1.8'
 // Spring Boot's managed versions, also for library modules that don't apply the Boot plugin
 dependencyManagement {
     imports {
-        mavenBom SpringBootPlugin.BOM_COORDINATES
+        // Keep in sync with spring-boot-gradle-plugin in buildSrc/build.gradle
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:4.1.2'
     }
 }
 

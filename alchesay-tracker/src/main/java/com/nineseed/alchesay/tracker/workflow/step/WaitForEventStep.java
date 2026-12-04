@@ -30,13 +30,12 @@ public class WaitForEventStep extends BasicStep implements EventRegistrarCallbac
     private final WaitForEventStepListener listener;
     private final EventRegistrar eventRegistrar;
 
-    public WaitForEventStep(@NonNull Rule eventMatchRule, @NonNull EventRegistrar eventRegistrar) {
-        this(eventMatchRule, new WaitForEventStepListener() {}, eventRegistrar);
+    public WaitForEventStep(@NonNull String name, @NonNull Rule eventMatchRule, @NonNull EventRegistrar eventRegistrar) {
+        this(name, eventMatchRule, eventRegistrar, new WaitForEventStepListener() {});
     }
 
-    protected WaitForEventStep(@NonNull Rule eventMatchRule, @NonNull WaitForEventStepListener listener,
-                               @NonNull EventRegistrar eventRegistrar) {
-        super(listener);
+    public WaitForEventStep(@NonNull String name, @NonNull Rule eventMatchRule, @NonNull EventRegistrar eventRegistrar, @NonNull WaitForEventStepListener listener) {
+        super(name, listener);
         this.eventMatchRule = eventMatchRule;
         this.listener = listener;
         this.eventRegistrar = eventRegistrar;

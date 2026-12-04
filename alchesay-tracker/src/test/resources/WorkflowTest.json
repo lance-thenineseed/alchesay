@@ -1,0 +1,152 @@
+{
+  "workflows": [
+    {
+      "name": "customer_order",
+      "steps": [
+        "new_customer_order",
+        "payment_received",
+        "inventory_packaged",
+        "shipment_sent",
+        "package_delivered"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "name": "new_customer_order",
+      "rule" : {
+        "type": "match",
+        "match": {
+          "path": "/event/name",
+          "value": "new_customer_order"
+        }
+      },
+      "values": [
+        {
+          "name": "orderId",
+          "path": "/event/order_id"
+        }
+      ]
+    },
+    {
+      "name": "payment_received",
+      "rule": {
+        "type": "AND",
+        "rules": [
+          {
+            "type": "match",
+            "match": {
+              "path": "/event/name",
+              "value": "payment_received"
+            }
+          },
+          {
+            "type": "match",
+            "match": {
+              "path": "/event/order_id",
+              "value": "${orderId}"
+            }
+          }
+        ]
+      },
+      "values": [
+        {
+          "name": "paymentAmount",
+          "path": "/event/amount"
+        }
+      ]
+    },
+    {
+      "name": "inventory_packaged",
+      "rule": {
+        "type": "AND",
+        "rules": [
+          {
+            "type": "match",
+            "match": {
+              "path": "/event/name",
+              "value": "inventory_packaged"
+            }
+          },
+          {
+            "type": "match",
+            "match": {
+              "path": "/event/order_id",
+              "value": "${orderId}"
+            }
+          }
+        ]
+      },
+      "values": [
+        {
+          "name": "originLocation",
+          "path": "/event/distribution_center_location"
+        }
+      ]
+    },
+    {
+      "name": "shipment_sent",
+      "rule": {
+        "type": "AND",
+        "rules": [
+          {
+            "type": "match",
+            "match": {
+              "path": "/event/name",
+              "value": "shipment_sent"
+            }
+          },
+          {
+            "type": "match",
+            "match": {
+              "path": "/event/order_id",
+              "value": "${orderId}"
+            }
+          }
+        ]
+      },
+      "values": [
+        {
+          "name": "shippingDate",
+          "path": "/event/date_sent"
+        },
+        {
+          "name": "arrivalDateEstimate",
+          "path": "/event/date_delivery_expected"
+        },
+        {
+          "name": "destinationLocation",
+          "path": "/event/destination_location"
+        }
+      ]
+    },
+    {
+      "name": "package_delivered",
+      "rule": {
+        "type": "AND",
+        "rules": [
+          {
+            "type": "match",
+            "match": {
+              "path": "/event/name",
+              "value": "package_delivered"
+            }
+          },
+          {
+            "type": "match",
+            "match": {
+              "path": "/event/order_id",
+              "value": "${orderId}"
+            }
+          }
+        ]
+      },
+      "values": [
+        {
+          "name": "arrivalDateActual",
+          "path": "/event/date"
+        }
+      ]
+    }
+  ]
+}

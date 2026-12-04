@@ -42,7 +42,7 @@ class WaitForEventStepTest {
     void execute() {
         Rule eventRule = new MatchingRule(new ValueReference("eventName", "/event/name"),
                 ValueComparison.EQUALS, "foo_event");
-        WaitForEventStep step = new WaitForEventStep(eventRule, eventRegistrar);
+        WaitForEventStep step = new WaitForEventStep("wait for foo_event", eventRule, eventRegistrar);
         step.addValueReference(new ValueReference("id", "/event/id"));
         step.execute(context);
         assertThat(step.getState()).isEqualTo(WAITING);
@@ -65,7 +65,7 @@ class WaitForEventStepTest {
     public void executeTwice()  {
         Rule eventRule = new MatchingRule(new ValueReference("eventName", "/event/name"),
                 ValueComparison.EQUALS, "foo_event");
-        WaitForEventStep step = new WaitForEventStep(eventRule, eventRegistrar);
+        WaitForEventStep step = new WaitForEventStep("wait for fooEvent", eventRule, eventRegistrar);
         step.addValueReference(new ValueReference("id", "/event/id"));
         step.execute(context);
         assertThat(step.getState()).isEqualTo(WAITING);
@@ -84,7 +84,7 @@ class WaitForEventStepTest {
     public void eventsWontSlipThroughCracks()  {
         Rule eventRule = new MatchingRule(new ValueReference("eventName", "/event/name"),
                 ValueComparison.EQUALS, "foo_event");
-        WaitForEventStep step = new WaitForEventStep(eventRule, new WaitForEventStepListener() {
+        WaitForEventStep step = new WaitForEventStep("wait for foo_event", eventRule, eventRegistrar, new WaitForEventStepListener() {
             @Override
             public void preCheckEvents(WaitForEventStep step) {
                 WaitForEventStepListener.super.preCheckEvents(step);
@@ -97,7 +97,7 @@ class WaitForEventStepTest {
                 // An event comes in just before we register
                 eventRegistrar.handleEvent(event1);
             }
-        }, eventRegistrar);
+        });
 
         step.execute(context);
         assertThat(step.getState()).isEqualTo(StepState.COMPLETED);
@@ -107,7 +107,7 @@ class WaitForEventStepTest {
     public void eventReceivedIsCalledFromRegistrar()  {
         Rule eventRule = new MatchingRule(new ValueReference("eventName", "/event/name"),
                 ValueComparison.EQUALS, "foo_event");
-        WaitForEventStep step = new WaitForEventStep(eventRule, eventRegistrar);
+        WaitForEventStep step = new WaitForEventStep("wait for foo_event", eventRule, eventRegistrar);
         step.execute(context);
         assertThat(step.getState()).isEqualTo(WAITING);
         eventRegistrar.handleEvent(event2);
@@ -125,7 +125,7 @@ class WaitForEventStepTest {
     public void exceptionWhenCheckEventsBeforeExecute()  {
         Rule eventRule = new MatchingRule(new ValueReference("eventName", "/event/name"),
                 ValueComparison.EQUALS, "foo_event");
-        WaitForEventStep step = new WaitForEventStep(eventRule, eventRegistrar);
+        WaitForEventStep step = new WaitForEventStep("wait for foo_event", eventRule, eventRegistrar);
         step.addValueReference(new ValueReference("id", "/event/id"));
         try {
             step.checkEvents();

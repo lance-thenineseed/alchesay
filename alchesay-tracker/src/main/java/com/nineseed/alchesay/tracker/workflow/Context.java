@@ -91,4 +91,13 @@ public class Context {
             throw new IllegalArgumentException("Cannot store '" + value.name() + "' because its value is MISSING_VALUE");
         }
     }
+
+    /**
+     * @return an unmodifiable view of the values keyed by name, ordered by name. The view reflects later
+     *         changes, and iterating it while other threads modify the context never throws
+     *         {@link ConcurrentModificationException}.
+     */
+    public Map<String, CapturedValue> getValuesAsMap() {
+        return Collections.unmodifiableMap(values);
+    }
 }

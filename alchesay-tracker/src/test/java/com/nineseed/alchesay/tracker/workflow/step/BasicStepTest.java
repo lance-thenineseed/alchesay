@@ -42,7 +42,7 @@ class BasicStepTest {
     @Test
     public void testExecuteAndCapture() {
         Context context = new Context(eventCache);
-        BasicStep step = new BasicStep() {
+        BasicStep step = new BasicStep("basicStep") {
             @Override
             public void execute(Context context) {
                 capture(context, event1.rootNode());
@@ -65,7 +65,7 @@ class BasicStepTest {
     @Test
     public void testWaiting() {
         Context context = new Context(eventCache);
-        BasicStep step = new BasicStep() {
+        BasicStep step = new BasicStep("basicStep") {
             @Override
             public void execute(Context context) {
                 setState(WAITING);
@@ -80,10 +80,10 @@ class BasicStepTest {
 
     @Test
     public void testListener() {
-        AtomicBoolean preCheckCalled  = new AtomicBoolean(false);
+        AtomicBoolean preCheckCalled = new AtomicBoolean(false);
         AtomicBoolean postCheckCalled = new AtomicBoolean(false);
         Context context = new Context(eventCache);
-        BasicStep step = new BasicStep(new StepListener() {
+        BasicStep step = new BasicStep("basicTest", new StepListener() {
             @Override
             public void preStateChange(Step step, StepState newState, StepState oldState) {
                 assertThat(newState).isEqualTo(COMPLETED);
@@ -91,6 +91,7 @@ class BasicStepTest {
                 assertThat(step.getState()).isEqualTo(READY);
                 preCheckCalled.set(true);
             }
+
             @Override
             public void postStateChange(Step step, StepState newState, StepState oldState) {
                 assertThat(newState).isEqualTo(COMPLETED);
@@ -98,8 +99,7 @@ class BasicStepTest {
                 assertThat(step.getState()).isEqualTo(COMPLETED);
                 postCheckCalled.set(true);
             }
-        })
-        {
+        }) {
             @Override
             public void execute(Context context) {
                 setState(COMPLETED);
@@ -108,6 +108,38 @@ class BasicStepTest {
         step.execute(context);
         assertThat(step.getState()).isEqualTo(COMPLETED);
         assertThat(step.isDone()).isTrue();
+        assertThat(preCheckCalled.get()).isTrue();
+        assertThat(postCheckCalled.get()).isTrue();
+    }
+
+    @Test
+    public void testAddListener() {
+        AtomicBoolean preCheckCalled = new AtomicBoolean(false);
+        AtomicBoolean postCheckCalled = new AtomicBoolean(false);
+        Context context = new Context(eventCache);
+
+        BasicStep step = new BasicStep("basicStep") {
+            @Override
+            public void execute(Context context) {
+                setState(COMPLETED);
+            }
+        };
+
+        StepListener stepListener = new StepListener() {
+            @Override
+            public void preStateChange(Step step, StepState newState, StepState oldState) {
+                preCheckCalled.set(true);
+            }
+
+            @Override
+            public void postStateChange(Step step, StepState newState, StepState oldState) {
+                postCheckCalled.set(true);
+            }
+        };
+
+        step.addStepListener(stepListener);
+        step.execute(context);
+        assertThat(step.getState()).isEqualTo(COMPLETED);
         assertThat(preCheckCalled.get()).isTrue();
         assertThat(postCheckCalled.get()).isTrue();
     }
