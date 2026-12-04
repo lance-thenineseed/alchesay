@@ -36,7 +36,6 @@ class WorkflowTest {
         }
         EventCache eventCache = new EventCache(Duration.ofMillis(250));
         eventRegistrar = new EventRegistrar(eventCache);
-
     }
 
     @Test

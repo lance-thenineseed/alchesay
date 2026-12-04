@@ -1,0 +1,122 @@
+@startuml workflow-activity
+title Alchesay Tracker - Event Flow and Workflow Progression
+
+skinparam ConditionEndStyle hline
+skinparam activityDiamondBackgroundColor #FFF8DC
+
+' =====================================================================
+' Swimlanes
+' =====================================================================
+|Workflow|
+start
+:Workflow.start();
+if (state is READY?) then (no)
+  :throw IllegalStateException;
+  kill
+else (yes)
+endif
+if (steps empty?) then (yes)
+  :state = COMPLETED;
+  stop
+else (no)
+endif
+:context = new Context(registrar.eventCache);
+:attach WorkflowStepListener(i) to each step;
+:state = WAITING_FOR_FIRST_EVENT;
+:steps[0].execute(context);
+
+repeat :current step = steps[i];
+
+  |WaitForEventStep|
+  :execute(context);
+  if (step already started?) then (yes)
+    :throw IllegalStateException;
+    kill
+  endif
+  :setState(WAITING)
+  (listeners notified pre/post);
+  :register (eventMatchRule, this, context)
+  with EventRegistrar;
+
+  |WaitForEventStep|
+  :checkEvents()
+  <i>look for an event that arrived earlier</i>;
+  |EventCache|
+  :getAll()
+  (expired entries purged);
+  |WaitForEventStep|
+  if (cached event matches rule\nAND removal from cache succeeds?) then (yes)
+    :unregister from EventRegistrar;
+  else (no)
+    |EventRegistrar|
+    :wait for a matching event
+    (see "Event arrives" flow below);
+    :callback.eventReceived(event);
+    |WaitForEventStep|
+  endif
+
+  :complete(event)
+  capture ValueReferences from event
+  into step + Context
+  (MISSING_VALUE entries skipped);
+  :setState(COMPLETED);
+
+  |Workflow|
+  :WorkflowStepListener.postStateChange(COMPLETED);
+  backward :i = i + 1
+  state = IN_PROGRESS
+  steps[i].execute(context);
+repeat while (more steps remaining?) is (yes) not (no - last step completed)
+:state = COMPLETED;
+stop
+
+' =====================================================================
+' Independent flow: an event arriving at the system
+' =====================================================================
+|EventRegistrar|
+start
+:handleEvent(event);
+:consumed = false;
+while (next registration?) is (yes)
+  if (not already fired\nAND rule matches event in registration context\nAND fired CAS false->true?) then (yes)
+    |WaitForEventStep|
+    :eventReceived(event);
+    if (step already done?) then (yes)
+      |EventCache|
+      :put(event)
+      (hand it back for others);
+      |WaitForEventStep|
+    else (no)
+      :complete(event)
+      -> setState(COMPLETED)
+      -> Workflow advances;
+    endif
+    |EventRegistrar|
+    if (callback threw RuntimeException?) then (yes)
+      :log warning;
+      :fired = false
+      (retry on next matching event);
+    else (no)
+      :remove registration;
+      :consumed = true;
+    endif
+  else (no)
+  endif
+endwhile (no)
+if (consumed?) then (no)
+  |EventCache|
+  :put(event)
+  expires after timeout
+  (default 300s);
+  note right
+    A step that starts later finds
+    this event via checkEvents().
+    The cache is shared by every
+    workflow.
+  end note
+else (yes)
+endif
+|EventRegistrar|
+stop
+
+@enduml

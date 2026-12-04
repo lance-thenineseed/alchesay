@@ -1,0 +1,322 @@
+@startuml class-diagram
+title Alchesay Tracker - Class Diagram
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+set separator none
+
+package "com.nineseed.alchesay.tracker" {
+  class AlchesayTrackerApp <<SpringBootApplication>>
+  class AlchesayConfig <<Configuration>> {
+    + eventCache(timeoutSeconds : int) : EventCache <<Bean>>
+  }
+}
+
+package "event" {
+  class Event <<record>> {
+    + rootNode : JsonNode
+  }
+
+  class EventCache {
+    - timeoutNanos : long
+    - nanoTime : LongSupplier
+    - entries : Queue<Entry>
+    + EventCache(timeout : Duration)
+    + EventCache(timeout : Duration, nanoTime : LongSupplier)
+    + put(event : Event)
+    + getAll() : List<Event>
+    + remove(event : Event) : boolean
+    + clear()
+  }
+
+  class "EventCache.Entry" as EventCacheEntry <<record>> {
+    event : Event
+    expiresAtNanos : long
+  }
+
+  class EventRegistrar <<Component>> {
+    - registrations : List<Registration>
+    + registerForEvent(rule : Rule, callback : EventRegistrarCallback, context : Context)
+    + unregister(callback : EventRegistrarCallback) : boolean
+    + handleEvent(event : Event)
+    + getEventCache() : EventCache
+  }
+
+  class "EventRegistrar.Registration" as Registration {
+    - eventRule : Rule
+    - callback : EventRegistrarCallback
+    - context : Context
+    - fired : AtomicBoolean
+  }
+
+  interface EventRegistrarCallback {
+    + eventReceived(event : Event)
+  }
+
+  class ValueReference <<record>> {
+    + name : String
+    + jsonPath : String
+    + capture(rootNode : JsonNode) : CapturedValue
+  }
+
+  class CapturedValue <<record>> {
+    + {static} MISSING_VALUE : Object
+    + {static} NULL_VALUE : Object
+    + name : String
+    + value : Object
+    + compare(comparison : ValueComparison, value : Object) : boolean
+  }
+
+  enum ValueComparison {
+    GREATER_THAN
+    GREATER_THAN_OR_EQUAL
+    LESS_THAN
+    LESS_THAN_OR_EQUAL
+    EQUALS
+    EQUALS_IGNORE_CASE
+    NOT_EQUALS
+    NOT_EQUALS_IGNORE_CASE
+    CONTAINS
+    CONTAINS_IGNORE_CASE
+    STARTS_WITH
+    STARTS_WITH_IGNORE_CASE
+    ENDS_WITH
+    ENDS_WITH_IGNORE_CASE
+  }
+}
+
+package "rules" {
+  interface Rule {
+    + test(rootNode : JsonNode, context : Context) : boolean
+  }
+
+  class MatchingRule {
+    - valueReference : ValueReference
+    - comparison : ValueComparison
+    - valueToMatch : Object
+    - literals : List<String>
+    - placeholderNames : List<String>
+    + test(rootNode : JsonNode, context : Context) : boolean
+  }
+
+  class LogicalRule {
+    - rules : List<Rule>
+    - operator : LogicalOperator
+    + test(rootNode : JsonNode, context : Context) : boolean
+  }
+
+  enum LogicalOperator {
+    AND
+    OR
+  }
+}
+
+package "workflow" {
+  class Workflow {
+    - name : String
+    - steps : List<Step>
+    - eventRegistrar : EventRegistrar
+    - state : WorkflowState
+    - context : Context
+    + start()
+  }
+
+  class "Workflow.WorkflowStepListener" as WorkflowStepListener {
+    - index : int
+    + postStateChange(step : Step, newState : StepState, oldState : StepState)
+  }
+
+  enum WorkflowState {
+    READY
+    WAITING_FOR_FIRST_EVENT
+    IN_PROGRESS
+    COMPLETED
+    FAILED
+  }
+
+  class Context {
+    - values : Map<String, CapturedValue>
+    - eventCache : EventCache
+    + putValue(value : CapturedValue)
+    + putAll(values : Collection<CapturedValue>)
+    + find(name : String) : CapturedValue
+    + getValues() : Collection<CapturedValue>
+    + getValuesAsMap() : Map<String, CapturedValue>
+    + getEventCache() : EventCache
+  }
+}
+
+package "workflow.step" {
+  interface Step {
+    + getName() : String
+    + getState() : StepState
+    + isDone() : boolean
+    + hasStarted() : boolean
+    + execute(context : Context)
+    + addValueReference(ref : ValueReference)
+    + getCapturedValues() : Set<CapturedValue>
+    + addStepListener(listener : StepListener)
+  }
+
+  abstract class BasicStep {
+    - valueReferences : List<ValueReference>
+    - capturedValues : Map<String, CapturedValue>
+    - stepListeners : List<StepListener>
+    - name : String
+    - state : StepState
+    # setState(state : StepState)
+    # capture(context : Context, rootNode : JsonNode)
+  }
+
+  class WaitForEventStep {
+    - eventMatchRule : Rule
+    - context : Context
+    - listener : WaitForEventStepListener
+    - eventRegistrar : EventRegistrar
+    + execute(context : Context)
+    + checkEvents()
+    + eventReceived(event : Event)
+    - complete(event : Event)
+  }
+
+  interface StepListener {
+    + preStateChange(step, newState, oldState)
+    + postStateChange(step, newState, oldState)
+  }
+
+  interface WaitForEventStepListener {
+    + preCheckEvents(step)
+    + postCheckEvents(step)
+    + preRegisterForEvent(step, rule)
+    + postRegisterForEvent(step, rule)
+  }
+
+  enum StepState {
+    READY
+    IN_PROGRESS
+    COMPLETED
+    WAITING
+    FAILED
+  }
+}
+
+package "serialization" {
+  class WorkflowDefinitions <<record>> {
+    + workflows : List<WorkflowDefinition>
+    + steps : List<StepDefinition>
+    + toWorkflow(name : String, registrar : EventRegistrar) : Workflow
+    + toWorkflows(registrar : EventRegistrar) : List<Workflow>
+  }
+
+  class WorkflowDefinition <<record>> {
+    + name : String
+    + steps : List<String>
+  }
+
+  interface StepDefinition {
+    + name() : String
+    + toStep(registrar : EventRegistrar) : Step
+  }
+
+  class WaitForEventStepDefinition <<record>> {
+    + {static} TYPE = "waitForEvent"
+    + name : String
+    + rule : RuleDefinition
+    + values : List<ValueDefinition>
+    + toStep(registrar : EventRegistrar) : WaitForEventStep
+  }
+
+  class ValueDefinition <<record>> {
+    + name : String
+    + path : String
+    + toValueReference() : ValueReference
+  }
+
+  interface RuleDefinition {
+    + toRule() : Rule
+  }
+
+  class MatchRuleDefinition <<record>> {
+    + {static} TYPE = "match"
+    + match : Match
+    + toRule() : MatchingRule
+  }
+
+  class "MatchRuleDefinition.Match" as Match <<record>> {
+    + path : String
+    + value : Object
+    + comparison : ValueComparison
+  }
+
+  class LogicalRuleDefinition <<record>> {
+    + type : LogicalOperator
+    + rules : List<RuleDefinition>
+    + toRule() : LogicalRule
+  }
+}
+
+' ---- Spring wiring ----
+AlchesayConfig ..> EventCache : <<creates>>
+
+' ---- event ----
+EventCache *-- "*" EventCacheEntry
+EventCacheEntry --> Event
+EventRegistrar *-- "*" Registration
+EventRegistrar --> "1" EventCache : eventCache
+Registration --> Rule
+Registration --> EventRegistrarCallback
+Registration --> Context
+EventRegistrar ..> Event : handles
+ValueReference ..> CapturedValue : <<creates>>
+CapturedValue ..> ValueComparison
+
+' ---- rules ----
+Rule <|.. MatchingRule
+Rule <|.. LogicalRule
+LogicalRule o-- "1..*" Rule : rules
+LogicalRule --> LogicalOperator
+MatchingRule --> ValueReference
+MatchingRule --> ValueComparison
+Rule ..> Context : resolves ${placeholders}
+
+' ---- workflow ----
+Workflow *-- "*" Step : steps (ordered)
+Workflow --> EventRegistrar
+Workflow --> WorkflowState
+Workflow *-- "0..1" Context
+Workflow +-- WorkflowStepListener
+StepListener <|.. WorkflowStepListener
+Context o-- "*" CapturedValue : values
+Context --> "1" EventCache : (shared)
+
+' ---- steps ----
+Step <|.. BasicStep
+BasicStep <|-- WaitForEventStep
+EventRegistrarCallback <|.. WaitForEventStep
+StepListener <|-- WaitForEventStepListener
+BasicStep o-- "*" StepListener
+BasicStep o-- "*" ValueReference
+BasicStep --> StepState
+WaitForEventStep --> Rule : eventMatchRule
+WaitForEventStep --> EventRegistrar
+WaitForEventStep --> WaitForEventStepListener
+WaitForEventStep --> Context
+
+' ---- serialization ----
+WorkflowDefinitions *-- "*" WorkflowDefinition
+WorkflowDefinitions *-- "*" StepDefinition
+WorkflowDefinitions ..> Workflow : <<creates>>
+StepDefinition <|.. WaitForEventStepDefinition
+WaitForEventStepDefinition *-- RuleDefinition
+WaitForEventStepDefinition *-- "*" ValueDefinition
+WaitForEventStepDefinition ..> WaitForEventStep : <<creates>>
+ValueDefinition ..> ValueReference : <<creates>>
+RuleDefinition <|.. MatchRuleDefinition
+RuleDefinition <|.. LogicalRuleDefinition
+MatchRuleDefinition *-- Match
+MatchRuleDefinition ..> MatchingRule : <<creates>>
+LogicalRuleDefinition *-- "*" RuleDefinition
+LogicalRuleDefinition ..> LogicalRule : <<creates>>
+
+@enduml
